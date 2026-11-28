@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MoneyMap — Expense Tracker</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif}
+body{min-height:100vh;background:#f1f5f9;padding:32px 16px;color:#0f172a}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:1.8rem;margin-bottom:2px}
+.sub{color:#64748b;font-size:.9rem;margin-bottom:20px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+.stat{background:#fff;border-radius:16px;padding:18px;box-shadow:0 4px 14px rgba(15,23,42,.06)}
+.stat .l{font-size:.75rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.stat .v{font-size:1.5rem;font-weight:800;margin-top:4px}
+.in .v{color:#16a34a}.out .v{color:#dc2626}.bal .v{color:#2563eb}
+.panel{background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 14px rgba(15,23,42,.06);margin-bottom:20px}
+form{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px}
+input,select{padding:11px 12px;border:1px solid #e2e8f0;border-radius:10px;font-size:.9rem;outline:none}
+input:focus,select:focus{border-color:#2563eb}
+button{padding:11px 22px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer}
+button:hover{background:#1d4ed8}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:#f8fafc;border-radius:12px}
+.row .cat{font-size:1.2rem}
+.row .d{flex:1}
+.row .d .n{font-weight:600;font-size:.92rem}
+.row .d .c{font-size:.75rem;color:#94a3b8}
+.row .a{font-weight:700}
+.row .a.neg{color:#dc2626}.row .a.pos{color:#16a34a}
+.row button{background:none;border:none;color:#cbd5e1;cursor:pointer;font-size:1.1rem;padding:2px}
+.row button:hover{color:#dc2626}
+canvas{width:100%;margin-top:8px}
+.empty{text-align:center;color:#94a3b8;padding:24px;font-size:.9rem}
+@media(max-width:640px){form{grid-template-columns:1fr 1fr}.cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>MoneyMap</h1>
+<p class="sub">Track income and expenses — data saved in your browser.</p>
+<div class="cards">
+<div class="stat in"><div class="l">Income</div><div class="v" id="tin">0</div></div>
+<div class="stat out"><div class="l">Expenses</div><div class="v" id="tout">0</div></div>
+<div class="stat bal"><div class="l">Balance</div><div class="v" id="bal">0</div></div>
+</div>
+<div class="panel">
+<form onsubmit="add(event)">
+<input id="name" placeholder="Description" required maxlength="60">
+<input id="amt" type="number" step="0.01" placeholder="Amount" required>
+<select id="cat"><option value="expense">Expense</option><option value="income">Income</option></select>
+<button>Add</button>
+</form>
+</div>
+<div class="panel"><div class="list" id="list"></div></div>
+<div class="panel"><h3 style="margin-bottom:6px">Spending by category</h3><canvas id="chart" height="180"></canvas></div>
+</div>
+<script>
+const ICONS={Food:'🍔',Transport:'🚌',Shopping:'🛍️',Bills:'💡',Fun:'🎮',Income:'💼',Other:'📦'};
+let items=JSON.parse(localStorage.getItem('moneymap')||'[]');
+function save(){localStorage.setItem('moneymap',JSON.stringify(items))}
+function fmt(n){return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' EGP'}
+function add(e){
+e.preventDefault();
+const name=document.getElementById('name').value.trim();
+const amt=Math.abs(parseFloat(document.getElementById('amt').value));
+const kind=document.getElementById('cat').value;
+if(!name||!amt)return;
+const cat=kind==='income'?'Income':['Food','Transport','Shopping','Bills','Fun','Other'][Math.floor(Math.random()*0)]||'Other';
+items.unshift({id:Date.now(),name,amt:kind==='income'?amt:-amt,cat:kind==='income'?'Income':'Other',date:new Date().toLocaleDateString()});
+e.target.reset();save();render();
+}
+function del(id){items=items.filter(x=>x.id!==id);save();render()}
+function render(){
+const tin=items.filter(i=>i.amt>0).reduce((s,i)=>s+i.amt,0);
+const tout=items.filter(i=>i.amt<0).reduce((s,i)=>s-i.amt,0);
+document.getElementById('tin').textContent=fmt(tin);
+document.getElementById('tout').textContent=fmt(tout);
+document.getElementById('bal').textContent=fmt(tin-tout);
+const list=document.getElementById('list');
+list.innerHTML=items.length?'':'<div class="empty">No transactions yet.</div>';
+items.forEach(i=>{
+const r=document.createElement('div');r.className='row';
+r.innerHTML=`<div class="cat">${ICONS[i.cat]||'📦'}</div><div class="d"><div class="n"></div><div class="c">${i.cat} · ${i.date}</div></div><div class="a ${i.amt<0?'neg':'pos'}">${i.amt<0?'-':'+'}${fmt(Math.abs(i.amt))}</div><button onclick="del(${i.id})">×</button>`;
+r.querySelector('.n').textContent=i.name;
+list.appendChild(r);
+});
+drawChart();
+}
+function drawChart(){
+const c=document.getElementById('chart'),x=c.getContext('2d');
+c.width=c.offsetWidth*2;c.height=360;x.scale(2,2);
+const byCat={};
+items.filter(i=>i.amt<0).forEach(i=>byCat[i.cat]=(byCat[i.cat]||0)+(-i.amt));
+const entries=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,6);
+x.clearRect(0,0,c.width,c.height);
+if(!entries.length)return;
+const max=Math.max(...entries.map(e=>e[1]));
+const W=c.offsetWidth,barH=20,gap=14,y0=10;
+entries.forEach((e,i)=>{
+const y=y0+i*(barH+gap),w=Math.max(4,(e[1]/max)*(W-160));
+x.fillStyle='#e2e8f0';x.fillRect(120,y,W-130,barH);
+const g=x.createLinearGradient(120,0,120+w,0);g.addColorStop(0,'#2563eb');g.addColorStop(1,'#38bdf8');
+x.fillStyle=g;x.beginPath();x.roundRect(120,y,w,barH,8);x.fill();
+x.fillStyle='#334155';x.font='12px Segoe UI';x.textAlign='right';x.fillText(e[0],112,y+14);
+x.textAlign='left';x.fillText(Math.round(e[1]),126+w+4>W-40?126+w-40:126+w+4,y+14);
+});
+}
+window.addEventListener('resize',drawChart);
+render();
+</script>
+</body>
+</html>
